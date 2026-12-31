@@ -207,10 +207,10 @@ describe('the screen', () => {
   });
   test('Approve to view: saves the person as view-only until the chosen date, clears the email box, says what to do next', async () => {
     load({ record: record() }); signIn(OWNER);
-    page.cloudPeopleEmail.value = ' Viewer@Example.com '; page.cloudPeopleUnit.value = 'until'; page.cloudPeopleUntil.value = '2026-12-31T17:45';
+    page.cloudPeopleEmail.value = ' Viewer@Example.com '; page.cloudPeopleUnit.value = 'until'; page.cloudPeopleUntil.value = (new Date().getFullYear() + 1) + '-12-31T17:45';
     await run('cloudPeopleAdd()');
     const saved = docs.get('config/access').approved['viewer@example.com'];
-    assert.equal(saved.write, false); assert.equal(saved.expiresAt, new Date(2026, 11, 31, 17, 45, 0, 0).getTime());
+    assert.equal(saved.write, false); assert.equal(saved.expiresAt, new Date(new Date().getFullYear() + 1, 11, 31, 17, 45, 0, 0).getTime());
     assert.equal(page.cloudPeopleEmail.value, '');
     assert.match(page.cloudPeopleMsg.textContent, /viewer@example\.com approved until .*Sync Now/);
     assert.match(page.cloudPeopleList.innerHTML, /viewer@example\.com/);
