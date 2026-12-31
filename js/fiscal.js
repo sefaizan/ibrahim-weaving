@@ -68,8 +68,9 @@ function fiscalStockAt(date){
 function fiscalOpeningTotals(op){
   const sum = o => Object.keys(o || {}).reduce((s, k)=> s + (Number(o[k]) || 0), 0);
   const grey = (op.grey || []).reduce((s, g)=> s + (Number(g.meters) || 0) * (Number(g.rate) || 0), 0);
-  const parts = { cash: Number(op.cash) || 0, receivables: sum(op.receivables), yarn: Number(op.yarn) || 0, grey, empLoans: sum(op.empLoans), bills: Number(op.bills) || 0 };
-  parts.total = parts.cash + parts.receivables + parts.yarn + parts.grey + parts.empLoans - parts.bills;
+  const parts = { cash: Number(op.cash) || 0, receivables: sum(op.receivables), yarn: Number(op.yarn) || 0, grey, empLoans: sum(op.empLoans), bills: Number(op.bills) || 0, adjustment: Number(op.adjustment) || 0 };
+  // v3.19.16: the owner's signed adjustment (e.g. the year's profit set aside and not carried forward) is part of the opening capital
+  parts.total = parts.cash + parts.receivables + parts.yarn + parts.grey + parts.empLoans - parts.bills + parts.adjustment;
   return parts;
 }
 function fiscalOpeningFor(year){ const o = DATA.fiscalOpenings; return o && typeof o === 'object' && !Array.isArray(o) ? (o[String(year)] || null) : null; }
@@ -116,6 +117,9 @@ function fiscalReport(from, to){
   r.closingCapital = r.openingCapital === null ? null : r.openingCapital + r.profitAfter;
   r.position = fiscalPositionAt(to);
   r.check = r.closingCapital === null ? null : r.position.total - r.closingCapital;
+  const aop = (from && r.openingCapital !== null) ? fiscalOpeningFor(fiscalYearOf(from)) : null;
+  r.openingAdj = aop ? (Number(aop.adjustment) || 0) : 0; r.openingAdjNote = aop && aop.adjNote ? String(aop.adjNote) : '';
+  r.checkExAdj = r.check === null ? null : r.check + r.openingAdj;      // position - (closing capital without the adjustment)
   return r;
 }
 
@@ -140,6 +144,7 @@ function fiscalReportHtml(sel){
   const ocap = r.openingCapital === null ? '\u2014' : money(r.openingCapital);
   return `<div class="card" id="fyReport"><h2>${escHtml(sel.label)}</h2>
     ${fiscalLine('Opening capital', ocap, '')}
+    ${r.openingAdj ? fiscalLine('\u2003incl. adjustment' + (r.openingAdjNote ? ' (' + r.openingAdjNote + ')' : ''), (r.openingAdj > 0 ? '+ ' : '\u2212 ') + money(Math.abs(r.openingAdj)), 'note') : ''}
     ${sel.from ? '' : '<p class="note" style="margin:0 0 6px">The first period has no opening position: it runs from the very first entry.</p>'}
     ${fiscalLine('Sales', money(r.sales))}
     ${fiscalLine('Business expenses (incl. wages ' + money(r.wages) + ')', '\u2212 ' + money(r.bizExp))}
@@ -164,6 +169,7 @@ function fiscalReportHtml(sel){
     ${fiscalLine('Bills due', '\u2212 ' + money(r.position.bills))}
     ${fiscalLine('Total position', '<b>' + money(r.position.total) + '</b>')}
     ${r.check === null ? '' : fiscalLine('Check: position \u2212 closing capital', money(r.check))}
+    ${(r.check === null || !r.openingAdj) ? '' : fiscalLine('Check without the opening adjustment', money(r.checkExAdj), 'note')}
     <p class="note" style="margin:8px 0 0">Personal loans given (${money(r.position.personalLoans)}) are kept apart and not counted. Fixed assets are never included.</p>
     ${notes.map(n=> `<p class="note" style="margin:6px 0 0"><b>Note:</b> ${escHtml(n)}</p>`).join('')}
     <div class="form-actions fy-static" style="margin-top:10px"><button class="ghost" type="button" id="fiscalPdf">Download PDF</button></div></div>`;
@@ -192,9 +198,9 @@ function fiscalCarryCheckHtml(year, op){
   const date = (op && op.date) || year + '-01-01', pp = fiscalPrevPeriod(date), prev = pp.prev;
   const pos = fiscalPositionAt(prev), prevClose = pp.period ? fiscalReport(pp.period.from, pp.period.to).closingCapital : null;
   const label = pp.period ? pp.period.label : 'Previous year', open = op ? fiscalOpeningTotals(op).total : null;
-  const ref = prevClose !== null ? prevClose : pos.total, diff = open === null ? null : open - ref;
+  const ref = prevClose !== null ? prevClose : pos.total, adj = op ? (Number(op.adjustment) || 0) : 0, diff = open === null ? null : open - ref - adj;   // what the adjustment does not explain
   const st = diff === null ? `<span class="note">Not saved yet \u2014 tap \u201cCarry over\u201d, check the figures, then save.</span>`
-    : Math.abs(diff) < 1 ? `<b style="color:#1b7846">\u2714 Matches \u2014 ${escHtml(String(year))} opens exactly where ${escHtml(label)} closed.</b>`
+    : Math.abs(diff) < 1 ? `<b style="color:#1b7846">\u2714 Matches \u2014 ${escHtml(String(year))} opens where ${escHtml(label)} closed${adj ? ', after your adjustment of ' + (adj > 0 ? '+' : '\u2212') + fmtRs(Math.abs(adj)) + (op.adjNote ? ' (' + escHtml(op.adjNote) + ')' : '') : ''}.</b>`
     : `<b style="color:#b02a2a">Differs by ${fmtRs(diff)}</b> <span class="note">\u2014 compare cash, receivables per client, stock and bills with the closing figures above.</span>`;
   return `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:8px"><h3 style="margin:0 0 4px">Year-end carry-over</h3>
     ${fiscalLine(label + ' \u2014 closing position at ' + fmtDate(prev), fmtRs(pos.total))}
@@ -245,7 +251,11 @@ function fiscalOpeningCardHtml(year){
     ${rows('Receivables per client (Rs)', names(DATA.clients), 'fo_rc', op.receivables || {}, 'rc', auto.rc)}
     ${greyRows}
     ${rows('Employee loans per employee (Rs)', names(DATA.employees), 'fo_el', op.empLoans || {}, 'el', auto.el)}
-    <p style="margin:12px 0 4px"><b>Opening capital: ${money(t.total)}</b> <span class="note">(cash ${money(t.cash)} + receivables ${money(t.receivables)} + yarn ${money(t.yarn)} + grey cloth ${money(t.grey)} + employee loans ${money(t.empLoans)} \u2212 bills ${money(t.bills)})</span></p>
+    <h3 style="margin:12px 0 4px">Adjustment</h3>
+    <p class="note" style="margin:0 0 6px">Leave something out of the opening capital, or add to it, without changing the figures above. For example the year\u2019s profit you set aside and do not carry forward as cash or anything else: choose \u201cTake out\u201d and type the amount.</p>
+    <div class="grid cols-2"><div class="field"><label>Adjustment</label><select id="fo_adjdir"><option value="out"${(op.adjustment || 0) > 0 ? '' : ' selected'}>Take out (reduces opening capital)</option><option value="in"${(op.adjustment || 0) > 0 ? ' selected' : ''}>Add (increases opening capital)</option></select></div>${field('Amount (Rs)', 'fo_adjamt', 'number', `step="any" value="${op.adjustment ? Math.abs(op.adjustment) : ''}"`)}</div>
+    <div class="field"><label>Note</label><textarea id="fo_adjnote" rows="2" placeholder="e.g. 2026 profit set aside, not carried forward">${escHtml(op.adjNote || '')}</textarea></div>
+    <p style="margin:12px 0 4px"><b>Opening capital: ${money(t.total)}</b> <span class="note">(cash ${money(t.cash)} + receivables ${money(t.receivables)} + yarn ${money(t.yarn)} + grey cloth ${money(t.grey)} + employee loans ${money(t.empLoans)} \u2212 bills ${money(t.bills)}${t.adjustment ? (t.adjustment > 0 ? ' + ' : ' \u2212 ') + 'adjustment ' + money(Math.abs(t.adjustment)) : ''})</span></p>
     ${fiscalCarryCheckHtml(year, saved ? op : null)}
     <div class="form-actions fy-static"><button class="primary" type="button" id="fiscalSaveOpening">Save opening position</button></div>
     <div id="fiscalOpeningCheck"></div></div>`;
@@ -328,6 +338,7 @@ function fiscalRowBodyHtml(id){
   const mo = fiscalMonthly({ from: p.from, to: p.to });
   const table = mo.length >= 2 ? `<div style="overflow-x:auto"><table><thead><tr><th>Month</th><th style="text-align:right">Sales</th><th style="text-align:right">Result</th></tr></thead><tbody>${mo.map(m=> `<tr><td>${escHtml(m.label)}</td><td class="num" style="text-align:right">${money(m.sales)}</td><td class="num" style="text-align:right;color:var(--${m.result < 0 ? 'red' : 'green'})">${money(m.result)}</td></tr>`).join('')}</tbody></table></div>` : '';
   return `${L('Opening capital', r.openingCapital === null ? '\u2014' : money(r.openingCapital))}
+    ${r.openingAdj ? L('\u2003incl. adjustment' + (r.openingAdjNote ? ' (' + r.openingAdjNote + ')' : ''), (r.openingAdj > 0 ? '+ ' : '\u2212 ') + money(Math.abs(r.openingAdj))) : ''}
     ${L('Sales', money(r.sales) + dl(r.sales, pv && pv.sales))}
     ${L('Profit before drawings', money(r.profitBefore))}
     ${L('Drawings', '\u2212 ' + money(r.drawings))}
@@ -381,6 +392,10 @@ function fiscalReadOpening(year){
   names(DATA.clients).forEach((n, i)=>{ const x = vv('fo_rc' + i); if(x) op.receivables[n] = x; });
   names(DATA.employees).forEach((n, i)=>{ const x = vv('fo_el' + i); if(x) op.empLoans[n] = x; });
   names(DATA.qualities).forEach((n, i)=>{ const m = vv('fo_gm' + i), r = vv('fo_gr' + i); if(m || r) op.grey.push({ quality: n, meters: m, rate: r }); });
+  // v3.19.16: signed adjustment = amount typed as a plain positive number + "Take out" / "Add" (no minus key needed on a phone)
+  const amt = Math.abs(vv('fo_adjamt')), dirEl = document.getElementById('fo_adjdir'), note = String(v('fo_adjnote') || '').trim();
+  if(amt) op.adjustment = (dirEl && dirEl.value === 'in') ? amt : -amt;
+  if(note) op.adjNote = note;
   return op;
 }
 function fiscalWire(){
@@ -523,6 +538,7 @@ function fiscalPdf(){
   // ---- capital ----
   heading('Capital'); colHead();
   yr('Opening capital', 'openingCapital', R);
+  if(r.openingAdj) yr('  incl. adjustment' + (r.openingAdjNote ? ' (' + r.openingAdjNote.slice(0, 34) + ')' : ''), 'openingAdj', R);
   yr('Add: profit after drawings', 'profitAfter', R, { color: r.profitAfter < 0 ? RED : INK });
   yr('Closing capital', 'closingCapital', R, { bold: true, big: true, rule: true, good: true, color: NAVY });
   gap(16);
