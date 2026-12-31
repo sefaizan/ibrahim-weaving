@@ -880,8 +880,9 @@ function recordMatchesSearch(rec, term){
 // record into the array of display cells that table() expects for one row. The search box
 // only appears once a table actually has enough records to need it (or a search is already
 // active), so short lists stay uncluttered.
-// v3.19.14: in every log table the leading Date / Time columns ("Agreed on" too) are shown at the END, just before the blank-header
+// v3.19.14: in the log tables listed in DATE_LAST_LOGS (the Production log) the leading Date / Time columns ("Agreed on" too) are shown at the END, just before the blank-header
 // action-buttons column. Returns the new column order as indexes into the original headers (identity when the table does not start with one).
+const DATE_LAST_LOGS = ['production'];
 function logColumnOrder(headers){
   const DATE_COLS = ['Date','Time','Agreed on'], name = h=> String(h == null ? '' : h).trim();
   const n = headers.length, hasAct = n > 0 && name(headers[n-1]) === '';
@@ -892,7 +893,8 @@ function logColumnOrder(headers){
   return all.slice(lead, n - act.length).concat(dates, act);
 }
 function logTable(pageKey, headers, sortedRecords, mapFn){
-  const order = logColumnOrder(headers), shownHeaders = order.map(i=>headers[i]);
+  // v3.19.17: only the Production log shows Date / Time last; every other log table keeps its Date column first.
+  const order = DATE_LAST_LOGS.includes(pageKey) ? logColumnOrder(headers) : headers.map((_,i)=>i), shownHeaders = order.map(i=>headers[i]);
   const shownRow = r=>{ const c = mapFn(r), out = order.map(i=>c[i]); if(c.rowStyle) out.rowStyle = c.rowStyle; return out; };
   const term = SEARCH[pageKey] || '';
   const filtered = term ? sortedRecords.filter(r=>recordMatchesSearch(r, term)) : sortedRecords;
