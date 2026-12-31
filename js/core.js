@@ -49,7 +49,7 @@ const TABS = [
   {id:'weft', label:'Weft (Bana)', icon:'texture', group:'Materials'},
   {id:'warpbeams', label:'Warp (Tana) Beam', icon:'inventory_2', group:'Materials'},
   {id:'checkpoints', label:'Cash Checkpoints', icon:'savings', group:'Tools'},
-  {id:'fiscal', label:'Year Report', icon:'assessment', group:'Tools'},
+  {id:'position', label:'Business Position', icon:'assessment', group:'Tools'},
   {id:'inbox', label:'Approvals', icon:'inbox', group:'Tools'}, // owner only - see permsTabAllowed (view-only.js)
   {id:'audit', label:'Audit', icon:'monitoring', group:'Tools'}, // owner only - see permsTabAllowed (view-only.js)
   {id:'settings', label:'Settings', icon:'settings', group:'Tools'},
@@ -94,6 +94,7 @@ let DATA = {
   "rateCalcs": [],
   "rateCalcDefaults": {},
   "costSettings": {},
+  "positionCfg": {},
   "orders": []
 };
 
@@ -798,7 +799,8 @@ async function ensureDataDefaults(){
   if(!DATA.staffSalary) DATA.staffSalary = {};
   if(!DATA.businessInfo) DATA.businessInfo = {};
   if(!Array.isArray(DATA.stockValuations)) DATA.stockValuations = [];          // Year Report (js/fiscal.js)
-  if(!DATA.fiscalOpenings || typeof DATA.fiscalOpenings !== 'object' || Array.isArray(DATA.fiscalOpenings)) DATA.fiscalOpenings = {};
+  if(!DATA.fiscalOpenings || typeof DATA.fiscalOpenings !== 'object' || Array.isArray(DATA.fiscalOpenings)) DATA.fiscalOpenings = {};   // kept from the old Year Report (no page uses them now)
+  if(!DATA.positionCfg || typeof DATA.positionCfg !== 'object' || Array.isArray(DATA.positionCfg)) DATA.positionCfg = {};      // Business Position (js/position.js)
   // One-time migration: wage rates used to be a single flat "current rate" per quality
   // (DATA.wageRates), applied to ALL historical production regardless of date — so updating
   // a rate today silently rewrote already-settled wages for past months. Rates now have a
