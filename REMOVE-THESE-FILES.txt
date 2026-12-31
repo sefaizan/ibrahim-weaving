@@ -1,0 +1,6 @@
+Delete these files from your project (v3.19.18 removes the Year Report):
+js/fiscal.js
+tests/fiscal.test.js
+tests/fiscal-autofill.test.js
+tests/fiscal-adjustment.test.js
+tests/year-history.test.js
